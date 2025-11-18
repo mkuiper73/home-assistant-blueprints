@@ -1,0 +1,59 @@
+blueprint:
+  name: Snapshot bij beweging
+  description: Neemt een snapshot van een camera en stuurt een notificatie bij beweging.
+  domain: automation
+  input:
+    motion_sensor:
+      name: Bewegingssensor
+      selector:
+        entity:
+          domain: binary_sensor
+    camera:
+      name: Camera
+      selector:
+        entity:
+          domain: camera
+    notify_device:
+      name: Notificatieapparaat
+      selector:
+        device:
+          integration: mobile_app
+    delay:
+      name: Vertraging
+      description: Tijd tussen beweging en snapshot
+      default: '00:00:02'
+      selector:
+        time:
+    is_ios:
+      name: iOS apparaat?
+      description: Zet op true als het een iPhone is
+      default: false
+      selector:
+        boolean:
+
+variables:
+  motion_sensor_name: '{{ states[inputs.motion_sensor].name }}'
+  snapshot_create_file_path: '/config/www/tmp/snapshot_{{ states[inputs.camera].object_id }}.jpg'
+  snapshot_access_file_path: '{{ snapshot_create_file_path | replace("/config/www","/local") }}'
+
+trigger:
+  - platform: state
+    entity_id: !input motion_sensor
+    from: 'off'
+    to: 'on'
+
+action:
+  - delay: !input delay
+  - service: camera.snapshot
+    target:
+      entity_id: !input camera
+    data:
+      filename: '{{ snapshot_create_file_path }}'
+  - service: notify.mobile_app_{{ device_attr(inputs.notify_device, 'name') | lower | replace(" ", "_") }}
+    data:
+      title: 'Beweging gedetecteerd'
+      message: '{{ motion_sensor_name }} beweging gedetecteerd!'
+      data: >
+        {% set android_data = {"image": snapshot_access_file_path} %}
+        {% set ios_data = {"attachment": {"url": snapshot_access_file_path, "content_type": "JPEG"}} %}
+        {{ ios_data if inputs.is_ios else android_data }}
